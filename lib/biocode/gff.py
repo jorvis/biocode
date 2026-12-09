@@ -310,6 +310,8 @@ def get_gff3_features(gff3_file, assemblies=None):
             mRNA = biocode.things.mRNA(id=feat_id, parent=parent_feat, locus_tag=locus_tag)
             mRNA.locate_on(target=current_assembly, fmin=rfmin, fmin_partial=fmin_partial, fmax=rfmax, fmax_partial=fmax_partial, strand=rstrand)
             parent_feat.add_mRNA(mRNA)
+            if 'product' in atts or 'product_name' in atts:
+                mRNA.annotation = parse_annotation_from_column_9(cols[8])
             features[feat_id] = mRNA
 
         elif cols[2] == 'rRNA':
