@@ -103,7 +103,6 @@ print "##gff-version 3\n";
 
 ## globals
 my $tRNAGenNum=1;
-my $tRNAExonNum=1;
 
 ## parse the file
 foreach my $line (<$ifh>){
@@ -124,33 +123,29 @@ foreach my $line (<$ifh>){
 	my $score = $cols[8];
     my $pseudo = "";
 	my $anticodon = $cols[5];
-    my $intron_start = $cols[6]-1; ## offset intron boundaries
-	my $intron_end = $cols[7]+1;
-
-    $pseudo = ";pseudogene=unknown" if $cols[9] =~ m/pseudo/;
+    $pseudo = ";pseudogene=unknown" if defined $cols[9] and $cols[9] =~ m/pseudo/;
     # Suppressor (sup) tRNAs are not recognized by NCBI's table2asn
     $trna = "Xxx" if $trna =~ m/Sup/ or $trna =~ m/Undet/;
 	
-	## Check if tRNAScan-SE predicted a possible intron (value in column 6 > 0)
-	if ($cols[6] > 0 and not $ignoreIntrons) {
-   		if ($start > $stop){
-			my $intron_end = $cols[6]+1; ## offset intron boundaries
-			my $intron_start = $cols[7]-1;
-            ($start, $stop) = ($stop, $start);
-    	}
-        print "$contig\ttRNAScan-SE\tgene\t$start\t$stop\t$score\t-\t.\tID=tRNA-$trna$tRNAGenNum\_gene$pseudo\n";
-		print "$contig\ttRNAScan-SE\ttRNA\t$start\t$intron_start\t$score\t-\t.\tID=tRNA-$trna$tRNAExonNum\_tRNA;Parent=tRNA-$trna$tRNAGenNum\_gene;product=tRNA-$trna;anticodon=$anticodon;\n";
-        $tRNAExonNum++;
-		print "$contig\ttRNAScan-SE\ttRNA\t$intron_end\t$stop\t$score\t-\t.\tID=tRNA-$trna$tRNAExonNum\_tRNA;Parent=tRNA-$trna$tRNAGenNum\_gene;product=tRNA-$trna;anticodon=$anticodon;\n";
-		$tRNAGenNum++;
-        $tRNAExonNum++;
-	} else{
-		($start, $stop) = ($stop, $start) if ($start > $stop);
-        print "$contig\ttRNAScan-SE\tgene\t$start\t$stop\t$score\t-\t.\tID=tRNA-$trna$tRNAGenNum\_gene$pseudo\n";
-		print "$contig\ttRNAScan-SE\ttRNA\t$start\t$stop\t$score\t-\t.\tID=tRNA-$trna$tRNAExonNum\_tRNA;product=tRNA-$trna;anticodon=$anticodon;Parent=tRNA-$trna$tRNAGenNum\_gene\n";
-		$tRNAGenNum++;
-        $tRNAExonNum++;
-	}
+    my $strand = $start > $stop ? '-' : '+';
+    ($start, $stop) = ($stop, $start) if $strand eq '-';
+    my $gene_id = "tRNA-$trna$tRNAGenNum\_gene";
+    my $trna_id = "tRNA-$trna$tRNAGenNum\_tRNA";
+    print "$contig\ttRNAScan-SE\tgene\t$start\t$stop\t$score\t$strand\t.\tID=$gene_id$pseudo\n";
+    print "$contig\ttRNAScan-SE\ttRNA\t$start\t$stop\t$score\t$strand\t.\tID=$trna_id;product=tRNA-$trna;anticodon=$anticodon;Parent=$gene_id\n";
+
+    ## Check if tRNAScan-SE predicted a possible intron (value in column 6 > 0)
+    if ($cols[6] > 0 and not $ignoreIntrons) {
+        my ($intron_start, $intron_end) = @cols[6, 7];
+        ($intron_start, $intron_end) = ($intron_end, $intron_start) if $intron_start > $intron_end;
+        $intron_start--;
+        $intron_end++;
+        print "$contig\ttRNAScan-SE\texon\t$start\t$intron_start\t$score\t$strand\t.\tID=${trna_id}_exon1;Parent=$trna_id\n";
+        print "$contig\ttRNAScan-SE\texon\t$intron_end\t$stop\t$score\t$strand\t.\tID=${trna_id}_exon2;Parent=$trna_id\n";
+    } else {
+        print "$contig\ttRNAScan-SE\texon\t$start\t$stop\t$score\t$strand\t.\tID=${trna_id}_exon1;Parent=$trna_id\n";
+    }
+    $tRNAGenNum++;
 }
 
 exit(0);
