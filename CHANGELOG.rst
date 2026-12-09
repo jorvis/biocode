@@ -1,9 +1,13 @@
 Hey, let's keep a change log.
 
-next
-----
+0.13.0
+------
 - Added info on DockerHub releases to README
 - New script: gff/convert_gapmm2_gff_to_models.py
+- lib/biocode/gff.py: mRNA product annotations are now parsed so they export to NCBI feature tables (fixes issue #74)
+- gff/convert_tRNAScanSE_to_gff3.pl: Corrected parentage of exon features in GFF3 output
+- fasta/merge_fasta_files_and_uniquify_ids.py: Fixed call to m.groups which should have been m.group
+- Fixed invalid escape sequences in regular expressions across blast, gff, sam_bam scripts and the library (thanks @kentonrenshaw)
 
 0.12.1
 ------
