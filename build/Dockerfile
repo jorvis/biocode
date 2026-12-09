@@ -9,24 +9,30 @@ RUN apt-get -y update && apt-get install tzdata
 RUN ln -fs /usr/share/zoneinfo/America/New_York /etc/localtime
 RUN dpkg-reconfigure --frontend noninteractive tzdata
 
+# Ubuntu 22.04's own R (4.1.2) is too old for current CRAN packages such as ggplot2,
+# so R comes from CRAN's Ubuntu repository instead:
+#  https://cloud.r-project.org/bin/linux/ubuntu/
+RUN apt-get install -y --no-install-recommends software-properties-common dirmngr gnupg wget ca-certificates \
+ && wget -qO- https://cloud.r-project.org/bin/linux/ubuntu/marutter_pubkey.asc > /etc/apt/trusted.gpg.d/cran_ubuntu_key.asc \
+ && add-apt-repository -y "deb https://cloud.r-project.org/bin/linux/ubuntu $(lsb_release -cs)-cran40/"
+
 # From the best practices guide:
 #  https://docs.docker.com/engine/userguide/eng-image/dockerfile_best-practices/#run
-# libblas-dev liblapack-dev are for R modules
-RUN apt-get install -y wget libmldbm-perl python3 python3-pip r-base zlib1g-dev libblas-dev liblapack-dev libxml2-dev \
+# libblas-dev liblapack-dev are for R modules; libcurl4-openssl-dev libssl-dev are for RCurl (needed by phyloseq)
+RUN apt-get -y update && apt-get install -y libmldbm-perl python3 python3-pip r-base r-base-dev zlib1g-dev \
+    libblas-dev liblapack-dev libxml2-dev libcurl4-openssl-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 
 RUN cpan JORVIS/TIGR/TIGR-0.03.tar.gz
 
-RUN Rscript -e "install.packages('tidyr', repos='http://cran.rstudio.com/')"
-RUN Rscript -e "install.packages('ggplot2', repos='http://cran.rstudio.com/')"
-RUN Rscript -e "install.packages('ade4', repos='http://cran.rstudio.com/')"
-RUN Rscript -e "install.packages('ape', repos='http://cran.rstudio.com/')"
-RUN Rscript -e "install.packages('igraph', repos='http://cran.rstudio.com/')"
-RUN Rscript -e "install.packages('vegan', repos='http://cran.rstudio.com/')"
-RUN Rscript -e "install.packages('readr', repos='http://cran.rstudio.com/')"
+# Each R step ends by checking that its packages load, so a failed install stops the build
+RUN Rscript -e "pkgs <- c('tidyr', 'ggplot2', 'ade4', 'ape', 'igraph', 'vegan', 'readr'); \
+    install.packages(pkgs, repos='https://cloud.r-project.org/', Ncpus=parallel::detectCores()); \
+    for (p in pkgs) if (!requireNamespace(p, quietly=TRUE)) stop('Failed to install R package: ', p)"
 
-RUN R -e "install.packages('BiocManager', repos='http://cran.us.r-project.org')"
-RUN R -e "BiocManager::install('phyloseq')"
+RUN Rscript -e "install.packages('BiocManager', repos='https://cloud.r-project.org/'); \
+    BiocManager::install('phyloseq', ask=FALSE, update=FALSE, Ncpus=parallel::detectCores()); \
+    if (!requireNamespace('phyloseq', quietly=TRUE)) stop('Failed to install R package: phyloseq')"
 
 RUN wget -O /usr/bin/report_top20_metaphlan_table.R https://raw.githubusercontent.com/jorvis/biocode/master/general/report_top20_metaphlan_table.R
 RUN chmod +x /usr/bin/report_top20_metaphlan_table.R
